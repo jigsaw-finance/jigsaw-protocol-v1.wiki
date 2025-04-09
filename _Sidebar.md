@@ -1,6 +1,6 @@
 # Documentation
 
-[[Holding]]
+[Holding](contract.Holding.md)
 
 [[HoldingManager]]
 
