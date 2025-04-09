@@ -1,5 +1,5 @@
 # SharesRegistry
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/SharesRegistry.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/SharesRegistry.sol)
 
 **Inherits:**
 [ISharesRegistry](/src/interfaces/core/ISharesRegistry.sol/interface.ISharesRegistry.md), Ownable2Step
@@ -14,6 +14,15 @@ security-contact: support@jigsaw.finance
 
 
 ## State Variables
+### token
+Returns the token address for which this registry was created.
+
+
+```solidity
+address public immutable override token;
+```
+
+
 ### borrowed
 Returns holding's borrowed amount.
 
@@ -32,30 +41,47 @@ mapping(address holding => uint256 amount) public override collateral;
 ```
 
 
-### token
-Returns the token address for which this registry was created.
+### manager
+/**
+
+Contract that contains the address of the Manager Contract.
 
 
 ```solidity
-address public immutable override token;
+IManager public override manager;
 ```
 
 
-### collateralizationRate
-Collateralization rate for token.
+### config
+Configuration parameters for the registry.
+
+*Stores collateralization rate, liquidation threshold, and liquidator bonus.*
 
 
 ```solidity
-uint256 public override collateralizationRate;
+RegistryConfig private config;
 ```
 
 
-### managerContainer
-Returns the address of the manager container contract.
+### minCR
+Minimal collateralization rate acceptable for registry to avoid computational errors.
+
+*20e3 means 20% LTV.*
 
 
 ```solidity
-IManagerContainer public immutable override managerContainer;
+uint16 private immutable minCR = 20e3;
+```
+
+
+### maxLiquidationBuffer
+Maximum liquidation buffer acceptable for registry to avoid computational errors.
+
+*20e3 means 20% buffer.*
+
+
+```solidity
+uint16 private immutable maxLiquidationBuffer = 20e3;
 ```
 
 
@@ -156,17 +182,6 @@ bool private _isTimelockActiveChange = false;
 ```
 
 
-### minCR
-Minimal collateralization rate acceptable for registry to avoid computational errors.
-
-*20e3 means 20% LTV.*
-
-
-```solidity
-uint256 private immutable minCR = 20e3;
-```
-
-
 ## Functions
 ### constructor
 
@@ -176,11 +191,11 @@ Creates a SharesRegistry for a specific token.
 ```solidity
 constructor(
     address _initialOwner,
-    address _managerContainer,
+    address _manager,
     address _token,
     address _oracle,
     bytes memory _oracleData,
-    uint256 _collateralizationRate
+    RegistryConfig memory _config
 ) Ownable(_initialOwner);
 ```
 **Parameters**
@@ -188,11 +203,11 @@ constructor(
 |Name|Type|Description|
 |----|----|-----------|
 |`_initialOwner`|`address`|The initial owner of the contract.|
-|`_managerContainer`|`address`|Contract that contains the address of the manager contract.|
+|`_manager`|`address`|Contract that holds all the necessary configs of the protocol.|
 |`_token`|`address`|The address of the token contract, used as a collateral within this contract.|
 |`_oracle`|`address`|The oracle used to retrieve price data for the `_token`.|
 |`_oracleData`|`bytes`|Extra data for the oracle.|
-|`_collateralizationRate`|`uint256`|Collateralization value.|
+|`_config`|`RegistryConfig`|Configuration parameters for the registry.|
 
 
 ### setBorrowed
@@ -201,6 +216,7 @@ Updates `_holding`'s borrowed amount.
 
 Requirements:
 - `msg.sender` must be the Stables Manager Contract.
+- `_newVal` must be greater than or equal to the minimum debt amount.
 
 Effects:
 - Updates `borrowed` mapping.
@@ -270,31 +286,27 @@ function unregisterCollateral(address _holding, uint256 _share) external overrid
 |`_share`|`uint256`|The new collateral shares.|
 
 
-### setCollateralizationRate
+### updateConfig
 
-Updates the collateralization rate.
-
-Requirements:
-- `_newVal` must be greater than or equal to minimal collateralization rate - `minCR`.
-- `_newVal` must be less than or equal to the precision defined by the manager.
+Updates the registry configuration parameters.
 
 Effects:
-- Updates `collateralizationRate` state variable.
+- Updates `config` state variable.
 
 Emits:
-- `CollateralizationRateUpdated` event indicating collateralization rate update operation.
+- `ConfigUpdated` event indicating config update operation.
 
 
 ```solidity
-function setCollateralizationRate(
-    uint256 _newVal
+function updateConfig(
+    RegistryConfig memory _newConfig
 ) external override onlyOwner;
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_newVal`|`uint256`|The new value.|
+|`_newConfig`|`RegistryConfig`|The new configuration parameters.|
 
 
 ### requestNewOracle
@@ -467,6 +479,38 @@ function getExchangeRate() external view override returns (uint256);
 |Name|Type|Description|
 |----|----|-----------|
 |`<none>`|`uint256`|The updated exchange rate.|
+
+
+### getConfig
+
+Returns the configuration parameters for the registry.
+
+
+```solidity
+function getConfig() external view override returns (RegistryConfig memory);
+```
+**Returns**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`<none>`|`RegistryConfig`|The RegistryConfig struct containing the parameters.|
+
+
+### _updateConfig
+
+Updates the configuration parameters for the registry.
+
+
+```solidity
+function _updateConfig(
+    RegistryConfig memory _config
+) private;
+```
+**Parameters**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`_config`|`RegistryConfig`|The new configuration parameters.|
 
 
 ### onlyStableManager

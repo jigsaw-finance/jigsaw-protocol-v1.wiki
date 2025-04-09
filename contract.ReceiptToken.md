@@ -1,5 +1,5 @@
 # ReceiptToken
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/ReceiptToken.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/ReceiptToken.sol)
 
 **Inherits:**
 [IReceiptToken](/src/interfaces/core/IReceiptToken.sol/interface.IReceiptToken.md), ERC20Upgradeable, OwnableUpgradeable, ReentrancyGuardUpgradeable

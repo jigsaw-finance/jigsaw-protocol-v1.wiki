@@ -1,5 +1,5 @@
 # StablesManager
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/StablesManager.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/StablesManager.sol)
 
 **Inherits:**
 [IStablesManager](/src/interfaces/core/IStablesManager.sol/interface.IStablesManager.md), Ownable2Step, Pausable
@@ -43,12 +43,12 @@ IJigsawUSD public immutable override jUSD;
 ```
 
 
-### managerContainer
-Returns managerContainer address that contains the address of the Manager Contract.
+### manager
+Contract that contains all the necessary configs of the protocol.
 
 
 ```solidity
-IManagerContainer public immutable override managerContainer;
+IManager public immutable override manager;
 ```
 
 
@@ -59,14 +59,14 @@ Creates a new StablesManager contract.
 
 
 ```solidity
-constructor(address _initialOwner, address _managerContainer, address _jUSD) Ownable(_initialOwner);
+constructor(address _initialOwner, address _manager, address _jUSD) Ownable(_initialOwner);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_initialOwner`|`address`|The initial owner of the contract.|
-|`_managerContainer`|`address`|Contract that contains the address of the manager contract.|
+|`_manager`|`address`|Contract that holds all the necessary configs of the protocol.|
 |`_jUSD`|`address`|The protocol's stablecoin address.|
 
 
@@ -185,8 +185,9 @@ function borrow(
     address _holding,
     address _token,
     uint256 _amount,
+    uint256 _minJUsdAmountOut,
     bool _mintDirectlyToUser
-) external override onlyAllowed whenNotPaused;
+) external override onlyAllowed whenNotPaused returns (uint256 jUsdMintAmount);
 ```
 **Parameters**
 
@@ -194,8 +195,15 @@ function borrow(
 |----|----|-----------|
 |`_holding`|`address`|The holding for which collateral is added.|
 |`_token`|`address`|Collateral token.|
-|`_amount`|`uint256`|The collateral amount used for borrowing.|
+|`_amount`|`uint256`|The collateral amount equivalent for borrowed jUSD.|
+|`_minJUsdAmountOut`|`uint256`|The minimum amount of jUSD that is expected to be received.|
 |`_mintDirectlyToUser`|`bool`|If true, mints to user instead of holding.|
+
+**Returns**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`jUsdMintAmount`|`uint256`|The amount of jUSD minted.|
 
 
 ### repay
@@ -320,31 +328,56 @@ function isSolvent(address _token, address _holding) public view override return
 |`<none>`|`bool`|flag indicating whether `holding` is solvent.|
 
 
-### getLiquidationInfo
+### isLiquidatable
 
-Get liquidation info for holding and token.
+Checks if a holding can be liquidated for a specific token.
+
+Requirements:
+- `_holding` must not be the zero address.
+- There must be registry for `_token`.
 
 
 ```solidity
-function getLiquidationInfo(
-    address _holding,
-    address _token
-) external view override returns (uint256, uint256, uint256);
+function isLiquidatable(address _token, address _holding) public view override returns (bool);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_holding`|`address`|Address of the holding to check for.|
-|`_token`|`address`|Address of the token to check for.|
+|`_token`|`address`|The token for which the check is done.|
+|`_holding`|`address`|The user address.|
 
 **Returns**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`<none>`|`uint256`|`holding`'s borrowed amount against specified `token`.|
-|`<none>`|`uint256`|collateral amount in specified `token`.|
-|`<none>`|`uint256`|flag indicating whether `holding` is solvent.|
+|`<none>`|`bool`|flag indicating whether `holding` is liquidatable.|
+
+
+### getRatio
+
+Computes the solvency ratio.
+
+*Solvency ratio is calculated based on the used collateral type, its collateralization and exchange rates,
+and `_holding`'s borrowed amount.*
+
+
+```solidity
+function getRatio(address _holding, ISharesRegistry registry, uint256 rate) public view returns (uint256);
+```
+**Parameters**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`_holding`|`address`|The holding address to check for.|
+|`registry`|`ISharesRegistry`|The Shares Registry Contract for the token.|
+|`rate`|`uint256`|The rate to compute ratio for (either collateralization rate for `isSolvent` or liquidation threshold for `isLiquidatable`).|
+
+**Returns**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`<none>`|`uint256`|The calculated solvency ratio.|
 
 
 ### _transformTo18Decimals
@@ -369,31 +402,6 @@ function _transformTo18Decimals(uint256 _amount, uint256 _decimals) private pure
 |`<none>`|`uint256`|The amount adjusted to 18 decimals.|
 
 
-### _getSolvencyRatio
-
-Computes the solvency ratio.
-
-*Solvency ratio is calculated based on the used collateral type, its collateralization and exchange rates,
-and `_holding`'s borrowed amount.*
-
-
-```solidity
-function _getSolvencyRatio(address _holding, ISharesRegistry registry) private view returns (uint256);
-```
-**Parameters**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`_holding`|`address`|The holding address to check for.|
-|`registry`|`ISharesRegistry`|The Shares Registry Contract for the token.|
-
-**Returns**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`<none>`|`uint256`|The calculated solvency ratio.|
-
-
 ### _getRegistry
 
 Gets the Shares registry for a specific token.
@@ -415,21 +423,6 @@ function _getRegistry(
 |Name|Type|Description|
 |----|----|-----------|
 |`<none>`|`ISharesRegistry`|The Shares Registry Contract.|
-
-
-### _getManager
-
-Gets the Manager Contract from the Manager Container Contract.
-
-
-```solidity
-function _getManager() private view returns (IManager);
-```
-**Returns**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`<none>`|`IManager`|The  Manager Contract.|
 
 
 ### _getHoldingManager

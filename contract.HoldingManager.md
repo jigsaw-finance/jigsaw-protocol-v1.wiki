@@ -1,5 +1,5 @@
 # HoldingManager
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/HoldingManager.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/HoldingManager.sol)
 
 **Inherits:**
 [IHoldingManager](/src/interfaces/core/IHoldingManager.sol/interface.IHoldingManager.md), Ownable2Step, Pausable, ReentrancyGuard
@@ -52,12 +52,21 @@ address public immutable override holdingImplementationReference;
 ```
 
 
-### managerContainer
-Contract that contains the address of the manager contract.
+### manager
+Contract that contains all the necessary configs of the protocol.
 
 
 ```solidity
-IManagerContainer public immutable override managerContainer;
+IManager public immutable override manager;
+```
+
+
+### WETH
+Returns the address of the WETH contract to save on `manager.WETH()` calls.
+
+
+```solidity
+address public immutable override WETH;
 ```
 
 
@@ -68,14 +77,14 @@ Creates a new HoldingManager Contract.
 
 
 ```solidity
-constructor(address _initialOwner, address _managerContainer) Ownable(_initialOwner);
+constructor(address _initialOwner, address _manager) Ownable(_initialOwner);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_initialOwner`|`address`|The initial owner of the contract|
-|`_managerContainer`|`address`|Contract that contains the address of the manager contract.|
+|`_manager`|`address`|Contract that holds all the necessary configs of the protocol.|
 
 
 ### createHolding
@@ -152,7 +161,7 @@ function wrapAndDeposit()
     external
     payable
     override
-    validToken(_getManager().WETH())
+    validToken(WETH)
     validHolding(userHolding[msg.sender])
     nonReentrant
     whenNotPaused;
@@ -237,26 +246,36 @@ Effects:
 Emits:
 - `Borrowed` event indicating successful borrow operation.
 
-*This function will fail if the supplied `_amount` does not adhere to the collateralization ratio set in
-the registry for the specific collateral. For instance, if the collateralization ratio is 200%, the maximum
-`_amount` that can be used to borrow is half of the user's free collateral, otherwise the user's holding will
-become insolvent after borrowing.*
+*The _amount does not account for the collateralization ratio and is meant to represent collateral's amount
+equivalent to jUSD's value the user wants to receive.*
+
+*Ensure that the user will not become insolvent after borrowing before calling this function, as this
+function will revert ("3009") if the supplied `_amount` does not adhere to the collateralization ratio set in
+the registry for the specific collateral.*
 
 
 ```solidity
 function borrow(
     address _token,
     uint256 _amount,
+    uint256 _minJUsdAmountOut,
     bool _mintDirectlyToUser
-) external override nonReentrant whenNotPaused validHolding(userHolding[msg.sender]);
+) external override nonReentrant whenNotPaused validHolding(userHolding[msg.sender]) returns (uint256 jUsdMinted);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_token`|`address`|Collateral token.|
-|`_amount`|`uint256`|The collateral amount used for borrowing.|
+|`_amount`|`uint256`|The collateral amount equivalent for borrowed jUSD.|
+|`_minJUsdAmountOut`|`uint256`|The minimum amount of jUSD that is expected to be received.|
 |`_mintDirectlyToUser`|`bool`|If true, mints to user instead of holding.|
+
+**Returns**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`jUsdMinted`|`uint256`|The amount of jUSD minted.|
 
 
 ### borrowMultiple
@@ -282,16 +301,22 @@ will become insolvent after borrowing.*
 
 ```solidity
 function borrowMultiple(
-    BorrowOrRepayData[] calldata _data,
+    BorrowData[] calldata _data,
     bool _mintDirectlyToUser
-) external override validHolding(userHolding[msg.sender]) nonReentrant whenNotPaused;
+) external override validHolding(userHolding[msg.sender]) nonReentrant whenNotPaused returns (uint256[] memory);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_data`|`BorrowOrRepayData[]`|Struct containing data for each collateral type.|
+|`_data`|`BorrowData[]`|Struct containing data for each collateral type.|
 |`_mintDirectlyToUser`|`bool`|If true, mints to user instead of holding.|
+
+**Returns**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`<none>`|`uint256[]`|The amount of jUSD minted for each collateral type.|
 
 
 ### repay
@@ -344,7 +369,7 @@ Emits:
 
 ```solidity
 function repayMultiple(
-    BorrowOrRepayData[] calldata _data,
+    RepayData[] calldata _data,
     bool _repayFromUser
 ) external override validHolding(userHolding[msg.sender]) nonReentrant whenNotPaused;
 ```
@@ -352,13 +377,20 @@ function repayMultiple(
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_data`|`BorrowOrRepayData[]`|Struct containing data for each collateral type.|
+|`_data`|`RepayData[]`|Struct containing data for each collateral type.|
 |`_repayFromUser`|`bool`|If true, it will burn from user's wallet, otherwise from user's holding.|
 
 
 ### receive
 
-Receives ETH.
+Allows the contract to accept incoming Ether transfers.
+
+Emits:
+- `Received` event to log the sender's address and the amount received.
+
+*This function is executed when the contract receives Ether with no data in the transaction.*
+
+*Only allows transfers from the WETH contract.*
 
 
 ```solidity
@@ -391,21 +423,6 @@ function unpause() external override onlyOwner whenPaused;
 ```solidity
 function renounceOwnership() public pure override;
 ```
-
-### _getManager
-
-Returns the manager contract.
-
-
-```solidity
-function _getManager() private view returns (IManager);
-```
-**Returns**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`<none>`|`IManager`|The IManager instance.|
-
 
 ### _getStablesManager
 

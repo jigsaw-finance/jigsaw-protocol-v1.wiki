@@ -2,27 +2,27 @@
 
 [Holding](contract.Holding)
 
-[[HoldingManager]]
+[HoldingManager](contract.HoldingManager)
 
-[[LiquidationManager]]
+[LiquidationManager](contract.LiquidationManager)
 
-[[Manager]]
+[Manager](contract.Manager)
 
-[[ManagerContainer]]
+[ManagerContainer](contract.ManagerContainer)
 
-[[ReceiptToken]]
+[ReceiptToken](contract.ReceiptToken)
 
-[[ReceiptTokenFactory]]
+[ReceiptTokenFactory](contract.ReceiptTokenFactory)
 
-[[SharesRegistry]]
+[SharesRegistry](contract.SharesRegistry)
 
-[[StablesManager]]
+[StablesManager](contract.StablesManager)
 
-[[Staker]]
+[Staker](contract.Staker)
 
-[[StrategyManager]]
+[StrategyManager](contract.StrategyManager)
 
-[[SwapManager]]
+[SwapManager](contract.SwapManager)
 
 <p align="center">
 </p>

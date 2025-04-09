@@ -1,5 +1,5 @@
 # Manager
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/Manager.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/Manager.sol)
 
 **Inherits:**
 [IManager](/src/interfaces/core/IManager.sol/interface.IManager.md), Ownable2Step
@@ -34,12 +34,12 @@ mapping(address token => bool whitelisted) public override isTokenWhitelisted;
 ```
 
 
-### isTokenNonWithdrawable
+### isTokenWithdrawable
 Returns true if the token cannot be withdrawn from a holding.
 
 
 ```solidity
-mapping(address token => bool withdrawable) public override isTokenNonWithdrawable;
+mapping(address token => bool withdrawable) public override isTokenWithdrawable;
 ```
 
 
@@ -49,15 +49,6 @@ Returns true if caller is allowed invoker.
 
 ```solidity
 mapping(address invoker => bool allowed) public override allowedInvokers;
-```
-
-
-### USDC
-USDC address.
-
-
-```solidity
-address public immutable override USDC;
 ```
 
 
@@ -144,6 +135,17 @@ uint256 public override performanceFee = 1500;
 ```
 
 
+### MAX_PERFORMANCE_FEE
+Returns the maximum performance fee.
+
+*Uses 2 decimal precision, where 1% is represented as 100.*
+
+
+```solidity
+uint256 public immutable override MAX_PERFORMANCE_FEE = 2500;
+```
+
+
 ### withdrawalFee
 Fee for withdrawing from a holding.
 
@@ -155,29 +157,14 @@ uint256 public override withdrawalFee;
 ```
 
 
-### liquidatorBonus
-The % amount a liquidator gets.
+### MAX_WITHDRAWAL_FEE
+Returns the maximum withdrawal fee.
 
-*Uses 3 decimal precision, where 1% is represented as 1000.*
-
-*8% is the default liquidator's bonus.*
+*Uses 2 decimal precision, where 1% is represented as 100.*
 
 
 ```solidity
-uint256 public override liquidatorBonus = 8e3;
-```
-
-
-### selfLiquidationFee
-The max % amount the protocol gets when a self-liquidation operation happens.
-
-*Uses 3 decimal precision, where 1% is represented as 1000.*
-
-*8% is the default self-liquidation fee.*
-
-
-```solidity
-uint256 public override selfLiquidationFee = 8e3;
+uint256 public immutable override MAX_WITHDRAWAL_FEE = 800;
 ```
 
 
@@ -199,12 +186,14 @@ address public override receiptTokenFactory;
 ```
 
 
-### _isActiveChange
-Flag indicating whether the Manager Contract is in the active change state.
+### minDebtAmount
+Minimum allowed jUSD debt amount for a holding to ensure successful liquidation.
+
+*200 jUSD is the initial minimum allowed debt amount for a holding to ensure successful liquidation.*
 
 
 ```solidity
-bool private _isActiveChange = false;
+uint256 public override minDebtAmount = 200e18;
 ```
 
 
@@ -237,42 +226,74 @@ uint256 public override timelockAmount = 1 hours;
 ```
 
 
-### _oldTimelock
+### oldTimelock
 Variables required for delayed timelock update.
 
 
 ```solidity
-uint256 private _oldTimelock;
+uint256 public override oldTimelock;
 ```
 
 
-### _newTimelock
+### newTimelock
 
 ```solidity
-uint256 private _newTimelock;
+uint256 public override newTimelock;
 ```
 
 
-### _newTimelockTimestamp
+### newTimelockTimestamp
 
 ```solidity
-uint256 private _newTimelockTimestamp;
+uint256 public override newTimelockTimestamp;
 ```
 
 
-### _newOracle
+### newOracle
 Variables required for delayed oracle update.
 
 
 ```solidity
-address private _newOracle;
+address public override newOracle;
 ```
 
 
-### _newOracleTimestamp
+### newOracleTimestamp
 
 ```solidity
-uint256 private _newOracleTimestamp;
+uint256 public override newOracleTimestamp;
+```
+
+
+### newSwapManager
+Variables required for delayed swap manager update.
+
+
+```solidity
+address public override newSwapManager;
+```
+
+
+### newSwapManagerTimestamp
+
+```solidity
+uint256 public override newSwapManagerTimestamp;
+```
+
+
+### newLiquidationManager
+Variables required for delayed liquidation manager update.
+
+
+```solidity
+address public override newLiquidationManager;
+```
+
+
+### newLiquidationManagerTimestamp
+
+```solidity
+uint256 public override newLiquidationManagerTimestamp;
 ```
 
 
@@ -285,18 +306,16 @@ Creates a new Manager Contract.
 ```solidity
 constructor(
     address _initialOwner,
-    address _usdc,
     address _weth,
     address _oracle,
     bytes memory _oracleData
-) Ownable(_initialOwner) validAddress(_usdc) validAddress(_weth) validAddress(_oracle);
+) Ownable(_initialOwner) validAddress(_weth) validAddress(_oracle);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_initialOwner`|`address`|The initial owner of the contract.|
-|`_usdc`|`address`|The USDC address.|
 |`_weth`|`address`|The WETH address.|
 |`_oracle`|`address`|The jUSD oracle address.|
 |`_oracleData`|`bytes`|The jUSD initial oracle data.|
@@ -406,23 +425,23 @@ function removeToken(
 |`_token`|`address`|The address of the token to be whitelisted.|
 
 
-### addNonWithdrawableToken
+### addWithdrawableToken
 
-Registers the `_token` as non-withdrawable.
+Registers the `_token` as withdrawable.
 
 Requirements:
-- `msg.sender` must be owner or `strategyManager`.
-- `_token` must not be non-withdrawable.
+- `msg.sender` must be owner or `stablesManager`.
+- `_token` must not be withdrawable.
 
 Effects:
-- Updates the `isTokenNonWithdrawable` mapping.
+- Updates the `isTokenWithdrawable` mapping.
 
 Emits:
-- `NonWithdrawableTokenAdded` event indicating successful non-withdrawable token addition operation.
+- `WithdrawableTokenAdded` event indicating successful withdrawable token addition operation.
 
 
 ```solidity
-function addNonWithdrawableToken(
+function addWithdrawableToken(
     address _token
 ) external override validAddress(_token);
 ```
@@ -430,25 +449,25 @@ function addNonWithdrawableToken(
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_token`|`address`|The address of the token to be added as non-withdrawable.|
+|`_token`|`address`|The address of the token to be added as withdrawable.|
 
 
-### removeNonWithdrawableToken
+### removeWithdrawableToken
 
-Unregisters the `_token` as non-withdrawable.
+Unregisters the `_token` as withdrawable.
 
 Requirements:
-- `_token` must be non-withdrawable.
+- `_token` must be withdrawable.
 
 Effects:
-- Updates the `isTokenNonWithdrawable` mapping.
+- Updates the `isTokenWithdrawable` mapping.
 
 Emits:
-- `NonWithdrawableTokenRemoved` event indicating successful non-withdrawable token removal operation.
+- `WithdrawableTokenRemoved` event indicating successful withdrawable token removal operation.
 
 
 ```solidity
-function removeNonWithdrawableToken(
+function removeWithdrawableToken(
     address _token
 ) external override onlyOwner validAddress(_token);
 ```
@@ -456,7 +475,7 @@ function removeNonWithdrawableToken(
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_token`|`address`|The address of the token to be removed as non-withdrawable.|
+|`_token`|`address`|The address of the token to be removed as withdrawable.|
 
 
 ### updateInvoker
@@ -486,7 +505,8 @@ function updateInvoker(address _component, bool _allowed) external override only
 Sets the Holding Manager Contract's address.
 
 Requirements:
-- `_val` must be different from previous `holdingManager` address.
+- Can only be called once.
+- `_val` must be non-zero address.
 
 Effects:
 - Updates the `holdingManager` state variable.
@@ -512,7 +532,8 @@ function setHoldingManager(
 Sets the Liquidation Manager Contract's address.
 
 Requirements:
-- `_val` must be different from previous `liquidationManager` address.
+- Can only be called once.
+- `_val` must be non-zero address.
 
 Effects:
 - Updates the `liquidationManager` state variable.
@@ -532,6 +553,55 @@ function setLiquidationManager(
 |----|----|-----------|
 |`_val`|`address`|The liquidation manager's address.|
 
+
+### requestNewLiquidationManager
+
+Initiates the process to update the Liquidation Manager Contract's address.
+
+Requirements:
+- `_val` must be non-zero address.
+- `_val` must be different from previous `liquidationManager` address.
+
+Effects:
+- Updates the the `newLiquidationManager` state variable.
+- Updates the the `newLiquidationManagerTimestamp` state variable.
+
+Emits:
+- `LiquidationManagerUpdateRequested` event indicating successful liquidation manager change request.
+
+
+```solidity
+function requestNewLiquidationManager(
+    address _val
+) external override onlyOwner validAddress(_val);
+```
+**Parameters**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`_val`|`address`|The new liquidation manager's address.|
+
+
+### acceptNewLiquidationManager
+
+Sets the Liquidation Manager Contract's address.
+
+Requirements:
+- `_val` must be different from previous `liquidationManager` address.
+- Timelock must expire.
+
+Effects:
+- Updates the `liquidationManager` state variable.
+- Updates the the `newLiquidationManager` state variable.
+- Updates the the `newLiquidationManagerTimestamp` state variable.
+
+Emits:
+- `LiquidationManagerUpdated` event indicating the successful setting of the Liquidation Manager's address.
+
+
+```solidity
+function acceptNewLiquidationManager() external override onlyOwner;
+```
 
 ### setStablecoinManager
 
@@ -590,7 +660,8 @@ function setStrategyManager(
 Sets the Swap Manager Contract's address.
 
 Requirements:
-- `_val` must be different from previous `swapManager` address.
+- Can only be called once.
+- `_val` must be non-zero address.
 
 Effects:
 - Updates the `swapManager` state variable.
@@ -611,12 +682,60 @@ function setSwapManager(
 |`_val`|`address`|The Swap manager's address.|
 
 
+### requestNewSwapManager
+
+Initiates the process to update the Swap Manager Contract's address.
+
+Requirements:
+- `_val` must be non-zero address.
+- `_val` must be different from previous `swapManager` address.
+
+Effects:
+- Updates the the `newSwapManager` state variable.
+- Updates the the `newSwapManagerTimestamp` state variable.
+
+Emits:
+- `NewSwapManagerRequested` event indicating successful swap manager change request.
+
+
+```solidity
+function requestNewSwapManager(
+    address _val
+) external override onlyOwner validAddress(_val);
+```
+**Parameters**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`_val`|`address`|The new swap manager's address.|
+
+
+### acceptNewSwapManager
+
+Updates the Swap Manager Contract    .
+
+Requirements:
+- Timelock must expire.
+
+Effects:
+- Updates the `swapManager` state variable.
+- Resets `newSwapManager` to address(0).
+- Resets `newSwapManagerTimestamp` to 0.
+
+Emits:
+- `SwapManagerUpdated` event indicating the successful setting of the Swap Manager's address.
+
+
+```solidity
+function acceptNewSwapManager() external override onlyOwner;
+```
+
 ### setPerformanceFee
 
 Sets the performance fee.
 
 Requirements:
-- `_val` must be smaller than `FEE_FACTOR` to avoid wrong computations.
+- `_val` must be smaller than `MAX_PERFORMANCE_FEE`.
 
 Effects:
 - Updates the `performanceFee` state variable.
@@ -630,7 +749,7 @@ Emits:
 ```solidity
 function setPerformanceFee(
     uint256 _val
-) external override onlyOwner validAmount(_val);
+) external override onlyOwner;
 ```
 **Parameters**
 
@@ -665,64 +784,6 @@ function setWithdrawalFee(
 |Name|Type|Description|
 |----|----|-----------|
 |`_val`|`uint256`|The new withdrawal fee value.|
-
-
-### setLiquidatorBonus
-
-Sets the liquidator bonus.
-
-Requirements:
-- `_val` must be smaller than `PRECISION` to avoid wrong computations.
-
-Effects:
-- Updates the `liquidatorBonus` state variable.
-- Updates the `liquidatorBonus` state variable in the LiquidationManager Contract.
-
-Emits:
-- `SwapRouteLiquidatorBonusUpdated` event indicating successful liquidator bonus update operation.
-
-*`_val` uses 3 decimals precision, where 1000 == 1%.*
-
-
-```solidity
-function setLiquidatorBonus(
-    uint256 _val
-) external override onlyOwner;
-```
-**Parameters**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`_val`|`uint256`|The new value.|
-
-
-### setSelfLiquidationFee
-
-Sets the self-liquidation fee.
-
-Requirements:
-- `_val` must be smaller than `PRECISION` to avoid wrong computations.
-
-Effects:
-- Updates the `selfLiquidationFee` state variable.
-- Updates the `selfLiquidationFee` state variable in the LiquidationManager Contract.
-
-Emits:
-- `SelfLiquidationFeeUpdated` event indicating successful self-liquidation fee update operation.
-
-*`_val` uses 3 decimals precision, where 1000 == 1%.*
-
-
-```solidity
-function setSelfLiquidationFee(
-    uint256 _val
-) external override onlyOwner;
-```
-**Parameters**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`_val`|`uint256`|The new value.|
 
 
 ### setFeeAddress
@@ -785,9 +846,8 @@ Requirements:
 - Contract must not be in active change.
 
 Effects:
-- Updates the the `_isActiveChange` state variable.
-- Updates the the `_newOracle` state variable.
-- Updates the the `_newOracleTimestamp` state variable.
+- Updates the the `newOracle` state variable.
+- Updates the the `newOracleTimestamp` state variable.
 
 Emits:
 - `NewOracleRequested` event indicating successful jUSD's oracle change request.
@@ -796,7 +856,7 @@ Emits:
 ```solidity
 function requestNewJUsdOracle(
     address _oracle
-) external override onlyOwner;
+) external override onlyOwner validAddress(_oracle);
 ```
 **Parameters**
 
@@ -805,7 +865,7 @@ function requestNewJUsdOracle(
 |`_oracle`|`address`|Liquidity gauge factory's address.|
 
 
-### setJUsdOracle
+### acceptNewJUsdOracle
 
 Updates jUSD's oracle.
 
@@ -815,16 +875,15 @@ Requirements:
 
 Effects:
 - Updates the the `jUsdOracle` state variable.
-- Updates the the `_isActiveChange` state variable.
-- Updates the the `_newOracle` state variable.
-- Updates the the `_newOracleTimestamp` state variable.
+- Updates the the `newOracle` state variable.
+- Updates the the `newOracleTimestamp` state variable.
 
 Emits:
 - `OracleUpdated` event indicating successful jUSD's oracle change.
 
 
 ```solidity
-function setJUsdOracle() external override onlyOwner;
+function acceptNewJUsdOracle() external override onlyOwner;
 ```
 
 ### setJUsdOracleData
@@ -832,7 +891,7 @@ function setJUsdOracle() external override onlyOwner;
 Updates the jUSD's oracle data.
 
 Requirements:
-- `_newOracleData` must be different from previous `oracleData`.
+- `newOracleData` must be different from previous `oracleData`.
 
 Effects:
 - Updates the `oracleData` state variable.
@@ -843,68 +902,87 @@ Emits:
 
 ```solidity
 function setJUsdOracleData(
-    bytes calldata _newOracleData
+    bytes calldata newOracleData
 ) external override onlyOwner;
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_newOracleData`|`bytes`|New data used for jUSD's oracle data.|
+|`newOracleData`|`bytes`|New data used for jUSD's oracle data.|
 
 
-### requestTimelockAmountChange
+### setMinDebtAmount
+
+Sets the minimum debt amount.
+
+Requirements:
+- `_minDebtAmount` must be greater than zero.
+- `_minDebtAmount` must be different from previous `minDebtAmount`.
+
+
+```solidity
+function setMinDebtAmount(
+    uint256 _minDebtAmount
+) external override onlyOwner;
+```
+**Parameters**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`_minDebtAmount`|`uint256`|The new minimum debt amount.|
+
+
+### requestNewTimelock
 
 Registers timelock change request.
 
 Requirements:
-- Contract must not be in active change.
-- `_oldTimelock` must be set zero.
-- `_newVal` must be greater than zero.
+- `oldTimelock` must be set zero.
+- `newVal` must be greater than zero.
 
 Effects:
-- Updates the the `_isActiveChange` state variable.
-- Updates the the `_oldTimelock` state variable.
-- Updates the the `_newTimelock` state variable.
-- Updates the the `_newTimelockTimestamp` state variable.
+- Updates the the `oldTimelock` state variable.
+- Updates the the `newTimelock` state variable.
+- Updates the the `newTimelockTimestamp` state variable.
 
 Emits:
 - `TimelockAmountUpdateRequested` event indicating successful timelock change request.
 
 
 ```solidity
-function requestTimelockAmountChange(
-    uint256 _newVal
+function requestNewTimelock(
+    uint256 newVal
 ) external override onlyOwner;
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_newVal`|`uint256`|The new timelock value in seconds.|
+|`newVal`|`uint256`|The new timelock value in seconds.|
 
 
-### acceptTimelockAmountChange
+### acceptNewTimelock
 
 Updates the timelock amount.
 
 Requirements:
 - Contract must be in active change.
-- `_newTimelock` must be greater than zero.
+- `newTimelock` must be greater than zero.
 - The old timelock must expire.
 
 Effects:
 - Updates the the `timelockAmount` state variable.
-- Updates the the `_oldTimelock` state variable.
-- Updates the the `_newTimelock` state variable.
-- Updates the the `_newTimelockTimestamp` state variable.
+- Updates the the `oldTimelock` state variable.
+- Updates the the `newTimelock` state variable.
+- Updates the the `newTimelockTimestamp` state variable.
 
 Emits:
 - `TimelockAmountUpdated` event indicating successful timelock amount change.
 
 
 ```solidity
-function acceptTimelockAmountChange() external override onlyOwner;
+function acceptNewTimelock() external override onlyOwner;
 ```
 
 ### renounceOwnership
@@ -950,22 +1028,5 @@ modifier validAddress(
 |Name|Type|Description|
 |----|----|-----------|
 |`_address`|`address`|being checked.|
-
-
-### validAmount
-
-*Modifier to check if the amount is valid (greater than zero).*
-
-
-```solidity
-modifier validAmount(
-    uint256 _amount
-);
-```
-**Parameters**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`_amount`|`uint256`|being checked.|
 
 

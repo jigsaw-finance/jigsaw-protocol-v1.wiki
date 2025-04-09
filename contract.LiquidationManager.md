@@ -1,5 +1,5 @@
 # LiquidationManager
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/LiquidationManager.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/LiquidationManager.sol)
 
 **Inherits:**
 [ILiquidationManager](/src/interfaces/core/ILiquidationManager.sol/interface.ILiquidationManager.md), Ownable2Step, Pausable, ReentrancyGuard
@@ -12,7 +12,7 @@ Manages the liquidation and self-liquidation processes.
 *Self-liquidation enables solvent user to repay their stablecoin debt using their own collateral, freeing up
 remaining collateral without attracting additional funds.*
 
-*Liquidation is a process is initiated by a third party (liquidator) to liquidate  an insolvent user's
+*Liquidation is a process initiated by a third party (liquidator) to liquidate  an insolvent user's
 stablecoin debt. The liquidator uses their funds (stablecoin) in exchange for the user's collateral, plus a
 liquidator's bonus.*
 
@@ -23,30 +23,29 @@ security-contact: support@jigsaw.finance
 
 
 ## State Variables
-### managerContainer
-contract that contains the address of the Manager Container.
-
-
-```solidity
-IManagerContainer public immutable override managerContainer;
-```
-
-
-### liquidatorBonus
-returns the liquidator's bonus amount.
-
-
-```solidity
-uint256 public liquidatorBonus;
-```
-
-
 ### selfLiquidationFee
-returns the self-liquidation fee.
+The self-liquidation fee.
+
+*Uses 3 decimal precision, where 1% is represented as 1000.*
+
+*8% is the default self-liquidation fee.*
 
 
 ```solidity
-uint256 public selfLiquidationFee;
+uint256 public override selfLiquidationFee = 8e3;
+```
+
+
+### MAX_SELF_LIQUIDATION_FEE
+The max % amount the protocol gets when a self-liquidation operation happens.
+
+*Uses 3 decimal precision, where 1% is represented as 1000.*
+
+*10% is the max self-liquidation fee.*
+
+
+```solidity
+uint256 public constant override MAX_SELF_LIQUIDATION_FEE = 10e3;
 ```
 
 
@@ -55,7 +54,16 @@ utility variable used for preciser computations.
 
 
 ```solidity
-uint256 public constant LIQUIDATION_PRECISION = 1e5;
+uint256 public constant override LIQUIDATION_PRECISION = 1e5;
+```
+
+
+### manager
+Contract that contains all the necessary configs of the protocol.
+
+
+```solidity
+IManager public override manager;
 ```
 
 
@@ -66,14 +74,14 @@ Creates a new LiquidationManager contract.
 
 
 ```solidity
-constructor(address _initialOwner, address _managerContainer) Ownable(_initialOwner);
+constructor(address _initialOwner, address _manager) Ownable(_initialOwner);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_initialOwner`|`address`|The initial owner of the contract.|
-|`_managerContainer`|`address`|Contract that contains the address of the manager contract.|
+|`_manager`|`address`|Contract that holds all the necessary configs of the protocol.|
 
 
 ### selfLiquidate
@@ -135,9 +143,6 @@ function selfLiquidate(
 
 Method used to liquidate stablecoin debt if a user is no longer solvent.
 
-If there is insufficient collateral for the `_jUsdAmount` specified by the liquidator, the function
-calculates the maximum possible jUsd amount to repay based on the user's available collateral.
-
 Requirements:
 - `_user` must have holding.
 - `_user` must be insolvent.
@@ -146,11 +151,9 @@ Requirements:
 
 Effects:
 - Retrieves collateral from specified strategies if needed.
-- Adjusts the liquidator bonus and ensures it is less than the total required collateral.
-- Repays user's debt in the amount of `jUsdAmountRepaid`.
+- Sends the liquidator their bonus and underlying collateral.
+- Repays user's debt in the amount of `_jUsdAmount`.
 - Removes used `collateralUsed` from `holding`.
-- Sends liquidator their bonus.
-- Sends fees to `feeAddress`.
 
 Emits:
 - `Liquidated` event indicating liquidation.
@@ -161,6 +164,7 @@ function liquidate(
     address _user,
     address _collateral,
     uint256 _jUsdAmount,
+    uint256 _minCollateralReceive,
     LiquidateCalldata calldata _data
 )
     external
@@ -169,7 +173,7 @@ function liquidate(
     whenNotPaused
     validAddress(_collateral)
     validAmount(_jUsdAmount)
-    returns (uint256 collateralUsed, uint256 jUsdAmountRepaid);
+    returns (uint256 collateralUsed);
 ```
 **Parameters**
 
@@ -178,46 +182,63 @@ function liquidate(
 |`_user`|`address`|address whose holding is to be liquidated.|
 |`_collateral`|`address`|token used for borrowing.|
 |`_jUsdAmount`|`uint256`|to repay.|
-|`_data`|`LiquidateCalldata`| for strategies to retrieve collateral from in case the Holding balance is not enough.|
+|`_minCollateralReceive`|`uint256`|amount of collateral the liquidator wants to get.|
+|`_data`|`LiquidateCalldata`|for strategies to retrieve collateral from in case the Holding balance is not enough.|
 
 **Returns**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`collateralUsed`|`uint256`|The amount of collateral used for liquidation.|
-|`jUsdAmountRepaid`|`uint256`|The amount of jUsd repaid.|
 
 
-### setLiquidatorBonus
+### liquidateBadDebt
 
-Sets a new value for the liquidator bonus.
+Method used to liquidate positions with bad debt (where collateral value is less than borrowed amount).
 
-*The value must be less than LIQUIDATION_PRECISION.*
+Requirements:
+- Only owner can call this function.
+- `_user` must have holding.
+- Holding must have bad debt (collateral value < borrowed amount).
+- All strategies associated with the holding must be provided.
+
+Effects:
+- Retrieves collateral from specified strategies.
+- Repays user's total debt with jUSD from msg.sender.
+- Removes all remaining collateral from holding.
+- Transfers all remaining collateral to msg.sender.
+
+Emits:
+- `CollateralRetrieved` event for each strategy collateral is retrieved from.
 
 
 ```solidity
-function setLiquidatorBonus(
-    uint256 _val
-) external override onlyAllowed;
+function liquidateBadDebt(
+    address _user,
+    address _collateral,
+    LiquidateCalldata calldata _data
+) external override nonReentrant whenNotPaused onlyOwner validAddress(_collateral);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`_val`|`uint256`|The new value for the liquidator bonus.|
+|`_user`|`address`|Address whose holding is to be liquidated.|
+|`_collateral`|`address`|Token used for borrowing.|
+|`_data`|`LiquidateCalldata`|Struct containing arrays of strategies and their associated data for retrieving collateral.|
 
 
 ### setSelfLiquidationFee
 
 Sets a new value for the self-liquidation fee.
 
-*The value must be less than LIQUIDATION_PRECISION.*
+*The value must be less than MAX_SELF_LIQUIDATION_FEE.*
 
 
 ```solidity
 function setSelfLiquidationFee(
     uint256 _val
-) external override onlyAllowed;
+) external override onlyOwner;
 ```
 **Parameters**
 
@@ -315,15 +336,6 @@ function _retrieveCollateral(
 |`<none>`|`uint256`|The amount of collateral retrieved.|
 
 
-### _getManager
-
-Utility function do get available Manager Contract.
-
-
-```solidity
-function _getManager() private view returns (IManager);
-```
-
 ### _getStablesManager
 
 Utility function do get available StablesManager Contract.
@@ -351,13 +363,13 @@ Utility function do get available SwapManager Contract.
 function _getSwapManager() private view returns (ISwapManager);
 ```
 
-### onlyAllowed
+### _getStrategyManager
 
-Modifier to only allow access to a function by the contract manager.
+Utility function do get available StrategyManager Contract.
 
 
 ```solidity
-modifier onlyAllowed();
+function _getStrategyManager() private view returns (IStrategyManager);
 ```
 
 ### validAddress

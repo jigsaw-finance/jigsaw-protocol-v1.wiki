@@ -1,5 +1,5 @@
 # StrategyManager
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/StrategyManager.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/StrategyManager.sol)
 
 **Inherits:**
 [IStrategyManager](/src/interfaces/core/IStrategyManager.sol/interface.IStrategyManager.md), Ownable2Step, ReentrancyGuard, Pausable
@@ -34,12 +34,12 @@ mapping(address holding => EnumerableSet.AddressSet strategies) private holdingT
 ```
 
 
-### managerContainer
-Returns the contract that contains the address of the Manager contract.
+### manager
+Contract that contains all the necessary configs of the protocol.
 
 
 ```solidity
-IManagerContainer public immutable override managerContainer;
+IManager public immutable override manager;
 ```
 
 
@@ -50,14 +50,14 @@ Creates a new StrategyManager contract.
 
 
 ```solidity
-constructor(address _initialOwner, address _managerContainer) Ownable(_initialOwner);
+constructor(address _initialOwner, address _manager) Ownable(_initialOwner);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_initialOwner`|`address`|The initial owner of the contract.|
-|`_managerContainer`|`address`|contract that contains the address of the Manager contract.|
+|`_manager`|`address`|Contract that holds all the necessary configs of the protocol.|
 
 
 ### invest
@@ -78,14 +78,13 @@ Effects:
 Emits:
 - Invested event indicating successful investment operation.
 
-*'tokenInAmount' will be equal to '_amount' in case the '_asset' is the same as strategy 'tokenIn()'.*
-
 
 ```solidity
 function invest(
     address _token,
     address _strategy,
     uint256 _amount,
+    uint256 _minSharesAmountOut,
     bytes calldata _data
 )
     external
@@ -104,6 +103,7 @@ function invest(
 |`_token`|`address`|address.|
 |`_strategy`|`address`|address.|
 |`_amount`|`uint256`|to be invested.|
+|`_minSharesAmountOut`|`uint256`|minimum amount of shares to receive.|
 |`_data`|`bytes`|needed by each individual strategy.|
 
 **Returns**
@@ -119,7 +119,7 @@ function invest(
 Claims investment from one strategy and invests it into another.
 
 Requirements:
-- The `strategyFrom` and `strategyTo` must be valid and active.
+- The `strategyTo` must be valid and active.
 - The `strategyFrom` and `strategyTo` must be different.
 - Msg.sender must have a holding.
 
@@ -190,9 +190,9 @@ Emits:
 ```solidity
 function claimInvestment(
     address _holding,
+    address _token,
     address _strategy,
     uint256 _shares,
-    address _asset,
     bytes calldata _data
 )
     external
@@ -202,24 +202,26 @@ function claimInvestment(
     validAmount(_shares)
     nonReentrant
     whenNotPaused
-    returns (uint256 assetAmount, uint256 tokenInAmount);
+    returns (uint256 withdrawnAmount, uint256 initialInvestment, int256 yield, uint256 fee);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_holding`|`address`|holding's address.|
+|`_token`|`address`|address to be received.|
 |`_strategy`|`address`|strategy to invest into.|
 |`_shares`|`uint256`|shares amount.|
-|`_asset`|`address`|token address to be received.|
 |`_data`|`bytes`|extra data.|
 
 **Returns**
 
 |Name|Type|Description|
 |----|----|-----------|
-|`assetAmount`|`uint256`|returned asset amount obtained from the operation.|
-|`tokenInAmount`|`uint256`|returned token in amount.|
+|`withdrawnAmount`|`uint256`|returned asset amount obtained from the operation.|
+|`initialInvestment`|`uint256`|returned token in amount.|
+|`yield`|`int256`|The yield amount (positive for profit, negative for loss)|
+|`fee`|`uint256`|The amount of fee charged by the strategy|
 
 
 ### claimRewards
@@ -260,88 +262,6 @@ function claimRewards(
 |----|----|-----------|
 |`rewards`|`uint256[]`|reward amounts.|
 |`tokens`|`address[]`|reward tokens.|
-
-
-### invokeHolding
-
-Invokes a generic call on the holding.
-
-Requirements:
-- Msg.sender must be allowed invoker.
-
-Effects:
-- Executes _call from the `_holding`'s address.
-
-
-```solidity
-function invokeHolding(
-    address _holding,
-    address _contract,
-    bytes calldata _call
-) external override returns (bool success, bytes memory result);
-```
-**Parameters**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`_holding`|`address`|address the call is invoked for.|
-|`_contract`|`address`|to be called by holding.|
-|`_call`|`bytes`|data.|
-
-**Returns**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`success`|`bool`|flag indicating if the call has succeeded.|
-|`result`|`bytes`|data obtained from the external call.|
-
-
-### invokeApprove
-
-Invokes an approve operation for holding.
-
-Requirements:
-- Msg.sender must be allowed invoker.
-
-Effects:
-- Gives approve from the `_holding`'s address for `_spender`.
-
-
-```solidity
-function invokeApprove(address _holding, address _token, address _spender, uint256 _amount) external override;
-```
-**Parameters**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`_holding`|`address`|address the approve is given from.|
-|`_token`|`address`|which the approval is given.|
-|`_spender`|`address`|the contract's address.|
-|`_amount`|`uint256`|the approval amount.|
-
-
-### invokeTransferal
-
-Invokes a transfer operation for holding.
-
-Requirements:
-- Msg.sender must be allowed invoker.
-
-Effects:
-- Makes a transfer from the `_holding`'s address to `_to` address.
-
-
-```solidity
-function invokeTransferal(address _holding, address _token, address _to, uint256 _amount) external override;
-```
-**Parameters**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`_holding`|`address`|the address of holding the call is invoked for.|
-|`_token`|`address`|the asset for which the approval is performed.|
-|`_to`|`address`|the receiver address.|
-|`_amount`|`uint256`|the approval amount.|
 
 
 ### addStrategy
@@ -426,6 +346,29 @@ function getHoldingToStrategy(
 |`_holding`|`address`|address for which the strategies are requested.|
 
 
+### getHoldingToStrategyLength
+
+Returns the number of strategies the holding has invested in.
+
+
+```solidity
+function getHoldingToStrategyLength(
+    address _holding
+) external view returns (uint256);
+```
+**Parameters**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`_holding`|`address`|address for which the strategy count is requested.|
+
+**Returns**
+
+|Name|Type|Description|
+|----|----|-----------|
+|`<none>`|`uint256`|uint256 The number of strategies the holding has invested in.|
+
+
 ### _accrueRewards
 
 Accrues rewards for a specific token and amount to a holding address.
@@ -464,6 +407,7 @@ function _invest(
     address _token,
     address _strategy,
     uint256 _amount,
+    uint256 _minSharesAmountOut,
     bytes calldata _data
 ) private returns (uint256 tokenOutAmount, uint256 tokenInAmount);
 ```
@@ -475,6 +419,7 @@ function _invest(
 |`_token`|`address`|address to be invested.|
 |`_strategy`|`address`|address into which the token is invested.|
 |`_amount`|`uint256`|token to invest.|
+|`_minSharesAmountOut`|`uint256`|minimum amount of shares to receive.|
 |`_data`|`bytes`|required by the strategy's deposit function.|
 
 **Returns**
@@ -497,20 +442,20 @@ Effects:
 ```solidity
 function _claimInvestment(
     address _holding,
+    address _token,
     address _strategy,
     uint256 _shares,
-    address _asset,
     bytes calldata _data
-) private returns (uint256, uint256);
+) private returns (uint256, uint256, int256, uint256);
 ```
 **Parameters**
 
 |Name|Type|Description|
 |----|----|-----------|
 |`_holding`|`address`|address from which the investment is being claimed.|
+|`_token`|`address`|address to be withdrawn from the strategy.|
 |`_strategy`|`address`|address from which the investment is being claimed.|
 |`_shares`|`uint256`|number to be withdrawn from the strategy.|
-|`_asset`|`address`|address to be withdrawn from the strategy.|
 |`_data`|`bytes`|data required by the strategy's withdraw function.|
 
 **Returns**
@@ -519,6 +464,8 @@ function _claimInvestment(
 |----|----|-----------|
 |`<none>`|`uint256`|assetResult The amount of the asset withdrawn from the strategy.|
 |`<none>`|`uint256`|tokenInResult The amount of tokens received in exchange for the withdrawn asset.|
+|`<none>`|`int256`||
+|`<none>`|`uint256`||
 
 
 ### _checkReceiptTokenAvailability
@@ -539,21 +486,6 @@ function _checkReceiptTokenAvailability(IStrategy _strategy, uint256 _shares, ad
 |`_strategy`|`IStrategy`|contract's instance.|
 |`_shares`|`uint256`|number being checked for receipt token availability.|
 |`_holding`|`address`|address for which the receipt token availability is being checked.|
-
-
-### _getManager
-
-Retrieves the instance of the Manager contract.
-
-
-```solidity
-function _getManager() private view returns (IManager);
-```
-**Returns**
-
-|Name|Type|Description|
-|----|----|-----------|
-|`<none>`|`IManager`|IManager contract's instance.|
 
 
 ### _getHoldingManager

@@ -1,5 +1,5 @@
 # JigsawUSD
-[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/0664f10df7f268ee56ab5253f03a7153df5fccd5/src/JigsawUSD.sol)
+[Git Source](https://github.com/jigsaw-finance/jigsaw-protocol-v1/blob/7f86623c3d5145784ac85eac21c562ebde49c891/src/JigsawUSD.sol)
 
 **Inherits:**
 [IJigsawUSD](/src/interfaces/core/IJigsawUSD.sol/interface.IJigsawUSD.md), ERC20, Ownable2Step, ERC20Permit
@@ -11,12 +11,12 @@ It has additional features such as minting and burning, and specific roles for t
 
 
 ## State Variables
-### managerContainer
-Contract that contains the address of the manager contract.
+### manager
+Contract that contains all the necessary configs of the protocol.
 
 
 ```solidity
-IManagerContainer public immutable override managerContainer;
+IManager public immutable override manager;
 ```
 
 
@@ -38,7 +38,7 @@ Creates the JigsawUSD Contract.
 ```solidity
 constructor(
     address _initialOwner,
-    address _managerContainer
+    address _manager
 ) Ownable(_initialOwner) ERC20("Jigsaw USD", "jUSD") ERC20Permit("Jigsaw USD");
 ```
 **Parameters**
@@ -46,7 +46,7 @@ constructor(
 |Name|Type|Description|
 |----|----|-----------|
 |`_initialOwner`|`address`|The initial owner of the contract|
-|`_managerContainer`|`address`|Contract that contains the address of the manager contract.|
+|`_manager`|`address`|Contract that holds all the necessary configs of the protocol.|
 
 
 ### updateMintLimit
